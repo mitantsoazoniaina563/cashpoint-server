@@ -1,0 +1,68 @@
+const express = require("express");
+const app = express();
+
+app.use(express.json());
+
+let licenses = [];
+
+function sign(data){
+  let h=0;
+  for(let i=0;i<data.length;i++){
+    h=(h<<5)-h+data.charCodeAt(i);
+    h|=0;
+  }
+  return Math.abs(h).toString(36).substring(0,6).toUpperCase();
+}
+
+// GENERATE
+app.post("/generate",(req,res)=>{
+  const {name,fingerprint,months}=req.body;
+
+  const rand=Math.random().toString(36).substring(2,8).toUpperCase();
+
+  const d=new Date();
+  d.setMonth(d.getMonth()+months);
+
+  const dateStr=
+    d.getFullYear().toString()+
+    (d.getMonth()+1).toString().padStart(2,'0')+
+    d.getDate().toString().padStart(2,'0');
+
+  const sig=sign(rand+dateStr+fingerprint);
+
+  const code=`CP-${rand}-${dateStr}-${sig}`;
+
+  licenses.push({name,fingerprint,code,expire:dateStr});
+
+  res.json({code});
+});
+
+// VERIFY
+app.post("/verify",(req,res)=>{
+  const {code,fingerprint}=req.body;
+
+  const lic=licenses.find(l=>l.code===code);
+
+  if(!lic) return res.json({valid:false});
+  if(lic.fingerprint!==fingerprint) return res.json({valid:false});
+
+  const now=new Date();
+  const exp=new Date(
+    lic.expire.substring(0,4),
+    lic.expire.substring(4,6)-1,
+    lic.expire.substring(6,8)
+  );
+
+  if(now>exp) return res.json({valid:false});
+
+  res.json({valid:true,name:lic.name,expire:lic.expire});
+});
+
+// CLIENTS
+app.get("/clients",(req,res)=>{
+  res.json(licenses);
+});
+
+app.listen(process.env.PORT || 3000,()=>{
+  console.log("Server running 🚀");
+});
